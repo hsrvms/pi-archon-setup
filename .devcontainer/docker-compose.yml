@@ -1,0 +1,100 @@
+# =============================================================================
+# Devcontainer Compose — Go + Archon + Pi
+# =============================================================================
+# Usage:
+#   1. Copy .env.example to .env (in the project root) and fill in your keys
+#   2. docker compose up -d            # Start dev environment
+#   3. docker compose down             # Tear down
+#   4. docker compose build --no-cache # Rebuild image
+# =============================================================================
+
+services:
+  devcontainer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        USERNAME: dev
+        USER_UID: 1000
+        USER_GID: 1000
+    image: go-archon-pi-dev
+    container_name: go-dev
+
+    # -------------------------------------------------------------------------
+    # Volumes
+    # -------------------------------------------------------------------------
+    volumes:
+      # Mount project source code (parent of .devcontainer/)
+      - ..:/workspace:cached
+      # Persist tool caches and credentials across rebuilds
+      - go-mod-cache:/go/pkg/mod
+      - go-build-cache:/home/dev/.cache/go-build
+      - bun-cache:/home/dev/.bun/install/cache
+      - pi-data:/home/dev/.pi
+      - archon-data:/home/dev/.archon
+
+    # Keep container running
+    command: sleep infinity
+
+    # -------------------------------------------------------------------------
+    # Port forwarding
+    # -------------------------------------------------------------------------
+    ports:
+      - "8080:8080"   # Go app
+      - "3000:3000"   # Archon web UI (if running locally)
+      - "2345:2345"   # Delve debugger
+
+    # -------------------------------------------------------------------------
+    # Environment
+    # -------------------------------------------------------------------------
+    # Load all variables from .env into the container.
+    # Variables defined under `environment:` below override .env values.
+    env_file:
+      - ../.env
+
+    environment:
+      # -- Go --
+      GOPATH: /go
+      CGO_ENABLED: "1"
+
+      # -- Pi directories --
+      PI_CODING_AGENT_DIR: /home/dev/.pi/agent
+      PI_CODING_AGENT_SESSION_DIR: /home/dev/.pi/agent/sessions
+
+      # -- Archon directories --
+      ARCHON_HOME: /home/dev/.archon
+
+      # -- Editor (used by Pi for Ctrl+G) --
+      EDITOR: vim
+
+      # -- Terminal --
+      TERM: xterm-256color
+
+      # NOTE: API keys (ANTHROPIC_API_KEY, OPENAI_API_KEY, ALIBABA_API_KEY,
+      # etc.) are loaded via env_file above. Do NOT list them here with
+      # ${VAR:-} substitution — Compose resolves that on the host shell,
+      # not inside the container, which would override env_file values
+      # with empty strings when the host shell doesn't have them set.
+
+    # -------------------------------------------------------------------------
+    # Resources
+    # -------------------------------------------------------------------------
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+        reservations:
+          memory: 1g
+
+    # Graceful shutdown
+    stop_grace_period: 10s
+
+    # Restart policy
+    restart: unless-stopped
+
+volumes:
+  go-mod-cache:
+  go-build-cache:
+  bun-cache:
+  pi-data:
+  archon-data:
